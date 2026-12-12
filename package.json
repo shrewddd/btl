@@ -1,0 +1,30 @@
+{
+  "name": "btl",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.4.2",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "bun run --parallel --workspaces dev",
+    "dev:backend": "bun run --filter @btl/backend dev",
+    "dev:frontend": "bun run --filter @btl/frontend dev",
+    "build": "bun run --workspaces build",
+    "typecheck": "bun run --workspaces typecheck",
+    "lint": "biome lint .",
+    "format": "biome format --write .",
+    "check": "biome check .",
+    "check:fix": "biome check --write .",
+    "test": "bun test",
+    "verify": "bun run check && bun run typecheck && bun run test && bun run build",
+    "db:generate": "bun run --filter @btl/backend db:generate",
+    "db:migrate": "bun run --filter @btl/backend db:migrate",
+    "db:studio": "bun run --filter @btl/backend db:studio"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "typescript": "7.0.2"
+  }
+}

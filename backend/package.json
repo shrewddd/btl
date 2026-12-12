@@ -1,0 +1,31 @@
+{
+  "name": "@btl/backend",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./router": {
+      "types": "./src/router.ts"
+    }
+  },
+  "scripts": {
+    "dev": "bun --watch src/server.ts",
+    "start": "bun src/server.ts",
+    "build": "bun build src/server.ts --target=bun --packages=external --outdir=dist",
+    "typecheck": "tsc --noEmit",
+    "db:generate": "bun --bun drizzle-kit generate",
+    "db:migrate": "bun --bun drizzle-kit migrate",
+    "db:studio": "bun --bun drizzle-kit studio"
+  },
+  "dependencies": {
+    "@trpc/server": "11.36.13",
+    "drizzle-orm": "0.45.4",
+    "express": "5.3.0",
+    "postgres": "4.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/express": "5.0.6",
+    "drizzle-kit": "0.31.11"
+  }
+}

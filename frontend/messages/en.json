@@ -1,0 +1,7 @@
+{
+  "connecting": "Connecting to the server…",
+  "connected": "Server and database connected",
+  "unavailable": "Could not connect to the server or database",
+  "retry": "Try again",
+  "language": "Language"
+}

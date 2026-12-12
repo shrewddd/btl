@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.env*
+**/*.tsbuildinfo
+.git
+.github
+frontend/src/paraglide
+frontend/project.inlang/cache
+frontend/project.inlang/.meta

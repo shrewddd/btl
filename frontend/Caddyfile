@@ -1,0 +1,6 @@
+:{$PORT:8080} {
+	root * /srv
+	encode zstd gzip
+	reverse_proxy /api/* {$BACKEND_HOST:backend:3001}
+	file_server
+}

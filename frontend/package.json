@@ -1,0 +1,30 @@
+{
+  "name": "@btl/frontend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun vite",
+    "build": "bun --bun vite build",
+    "typecheck": "bun --bun paraglide-js compile --project ./project.inlang && tsc --noEmit"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "5.108.7",
+    "@trpc/client": "11.36.13",
+    "@trpc/server": "11.36.13",
+    "@trpc/tanstack-react-query": "11.36.13",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@btl/backend": "workspace:*",
+    "@inlang/paraglide-js": "3.5.1",
+    "@inlang/plugin-message-format": "4.6.4",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.2"
+  }
+}

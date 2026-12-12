@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.DS_Store
+frontend/src/paraglide/
+frontend/project.inlang/cache/
+frontend/project.inlang/.meta/
