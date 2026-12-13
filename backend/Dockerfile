@@ -3,6 +3,7 @@ WORKDIR /app
 
 COPY package.json bun.lock ./
 COPY backend/package.json ./backend/
+COPY bot/package.json ./bot/
 COPY frontend/package.json ./frontend/
 RUN bun install --frozen-lockfile --production --filter @btl/backend
 
