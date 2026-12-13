@@ -1,10 +1,57 @@
 @import "tailwindcss";
+@import "./theme.css";
 
-body {
-  background: var(--tg-theme-bg-color, white);
-  color: var(--tg-theme-text-color, black);
-  padding-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
-  padding-right: calc(var(--tg-safe-area-inset-right, 0px) + var(--tg-content-safe-area-inset-right, 0px));
-  padding-bottom: calc(var(--tg-safe-area-inset-bottom, 0px) + var(--tg-content-safe-area-inset-bottom, 0px));
-  padding-left: calc(var(--tg-safe-area-inset-left, 0px) + var(--tg-content-safe-area-inset-left, 0px));
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    --safe-top: calc(
+      var(--tg-safe-area-inset-top, env(safe-area-inset-top, 0px)) +
+      var(--tg-content-safe-area-inset-top, 0px)
+    );
+    --safe-bottom: calc(
+      var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) +
+      var(--tg-content-safe-area-inset-bottom, 0px)
+    );
+    --safe-left: calc(
+      var(--tg-safe-area-inset-left, env(safe-area-inset-left, 0px)) +
+      var(--tg-content-safe-area-inset-left, 0px)
+    );
+    --safe-right: calc(
+      var(--tg-safe-area-inset-right, env(safe-area-inset-right, 0px)) +
+      var(--tg-content-safe-area-inset-right, 0px)
+    );
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+
+  #root {
+    isolation: isolate;
+  }
+
+  * {
+    border-color: var(--border);
+  }
+
+  button:enabled {
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --default-transition-duration: 0ms;
+    }
+  }
+}
+
+@utility safe-frame {
+  padding-inline: var(--safe-left) var(--safe-right);
+  padding-bottom: var(--safe-bottom);
+}
+
+@utility hairline {
+  border-width: var(--stroke);
 }

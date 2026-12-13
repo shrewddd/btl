@@ -5,11 +5,14 @@
   "packageManager": "bun@1.4.2",
   "workspaces": [
     "backend",
+    "bot",
     "frontend"
   ],
   "scripts": {
-    "dev": "bun run --parallel --workspaces dev",
+    "dev": "bun run --parallel --filter @btl/backend --filter @btl/frontend dev",
     "dev:backend": "bun run --filter @btl/backend dev",
+    "dev:bot": "bun run --filter @btl/bot dev",
+    "start:bot": "bun run --filter @btl/bot start",
     "dev:frontend": "bun run --filter @btl/frontend dev",
     "build": "bun run --workspaces build",
     "typecheck": "bun run --workspaces typecheck",

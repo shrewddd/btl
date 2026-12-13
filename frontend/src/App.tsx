@@ -1,45 +1,55 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { telegram } from "./lib/telegram";
-import { trpc } from "./lib/trpc";
-import { m } from "./paraglide/messages.js";
-import { getLocale, isLocale, setLocale } from "./paraglide/runtime.js";
+import { ChevronRight, Gift, Play, Settings as SettingsIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetTrigger } from "@/components/ui/sheet";
+import { initializeTelegram, onTelegramBack, player } from "@/lib/telegram";
+import { spins } from "@/menu/fixtures";
+import { Settings } from "@/menu/Settings";
+import { SpinCounter } from "@/menu/SpinCounter";
+import { Sponsors } from "@/menu/Sponsors";
+import { m } from "@/paraglide/messages.js";
 
 export function App() {
-  const status = useQuery(trpc.status.queryOptions(undefined, { retry: false }));
+  const [sheet, setSheet] = useState<"settings" | "sponsors" | null>(null);
+  const name = player?.first_name.trim() || m.guest();
 
+  useEffect(initializeTelegram, []);
   useEffect(() => {
-    telegram?.ready();
-  }, []);
+    if (sheet) return onTelegramBack(() => setSheet(null));
+  }, [sheet]);
 
   return (
-    <main className="flex flex-col items-center gap-4 p-6 text-center">
-      <h1 className="text-xl font-semibold">BTL</h1>
-      <p role="status">{status.isPending ? m.connecting() : status.isError ? m.unavailable() : m.connected()}</p>
-      {status.isError && (
-        <button type="button" className="underline" onClick={() => status.refetch()}>
-          {m.retry()}
-        </button>
-      )}
-      <select
-        aria-label={m.language()}
-        className="rounded border p-2"
-        value={getLocale()}
-        onChange={(event) => {
-          const locale = event.target.value;
-          if (isLocale(locale)) setLocale(locale);
-        }}
-      >
-        <option value="uk" lang="uk">
-          Українська
-        </option>
-        <option value="en" lang="en">
-          English
-        </option>
-        <option value="ru" lang="ru">
-          Русский
-        </option>
-      </select>
+    <main className="safe-frame mx-auto flex min-h-[var(--tg-viewport-stable-height,100dvh)] max-w-app flex-col pt-(--safe-top)">
+      <header className="flex items-center gap-3 px-5 pt-4">
+        <Avatar name={name} src={player?.photo_url} />
+        <span className="flex-1 truncate font-semibold">{name}</span>
+        <Sheet open={sheet === "settings"} onOpenChange={(open) => setSheet(open ? "settings" : null)}>
+          <SheetTrigger render={<Button variant="secondary" size="icon" aria-label={m.settings()} />}>
+            <SettingsIcon size={21} aria-hidden />
+          </SheetTrigger>
+          <Settings close={() => setSheet(null)} />
+        </Sheet>
+      </header>
+
+      <section className="flex flex-1 flex-col items-center justify-center gap-8 px-5 py-8">
+        <SpinCounter {...spins} />
+        <Sheet open={sheet === "sponsors"} onOpenChange={(open) => setSheet(open ? "sponsors" : null)}>
+          <SheetTrigger render={<Button variant="secondary" className="rounded-full" />}>
+            <Gift size={18} aria-hidden />
+            {m.freeSpins()}
+            <ChevronRight className="text-muted-foreground" size={16} aria-hidden />
+          </SheetTrigger>
+          <Sponsors />
+        </Sheet>
+      </section>
+
+      <footer className="px-5 pb-5">
+        <Button size="lg" className="w-full" aria-disabled="true">
+          <Play size={19} fill="currentColor" aria-hidden />
+          {m.play()}
+        </Button>
+      </footer>
     </main>
   );
 }

@@ -1,0 +1,65 @@
+:root {
+  --ink-950: #09090a;
+  --ink-900: #161618;
+  --ink-800: #202023;
+  --ink-700: #303034;
+  --ink-400: #aaaab2;
+  --ink-50: #fafafa;
+
+  --background: var(--ink-950);
+  --foreground: var(--ink-50);
+  --card: var(--ink-900);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
+  --secondary: var(--ink-800);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--ink-800);
+  --muted-foreground: var(--ink-400);
+  --accent: var(--ink-700);
+  --accent-foreground: var(--foreground);
+  --destructive: #ff7777;
+  --border: var(--ink-700);
+  --input: var(--border);
+  --ring: var(--foreground);
+  --overlay: #000000a6;
+  --radius: 1rem;
+  --stroke: 1px;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-overlay: var(--overlay);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.5);
+}
+
+@theme {
+  --font-sans: system-ui, sans-serif;
+  --container-app: 30rem;
+  --text-counter: clamp(4rem, min(25vw, 14svh), 7rem);
+  --shadow-sheet: 0 -12px 64px #00000040;
+  --shadow-halo: 0 0 72px #ffffff08, inset 0 0 48px #ffffff06;
+  --default-transition-duration: 160ms;
+  --default-transition-timing-function: ease-out;
+}

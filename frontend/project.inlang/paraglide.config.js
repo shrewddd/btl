@@ -1,5 +1,5 @@
 export default {
   outdir: "./src/paraglide",
-  strategy: ["localStorage", "custom-telegram", "preferredLanguage", "baseLocale"],
+  strategy: ["custom-preference", "custom-telegram", "preferredLanguage", "baseLocale"],
   emitTsDeclarations: true,
 };

@@ -1,7 +1,17 @@
 {
-  "connecting": "Connecting to the server…",
-  "connected": "Server and database connected",
-  "unavailable": "Could not connect to the server or database",
-  "retry": "Try again",
-  "language": "Language"
+  "guest": "Guest",
+  "settings": "Settings",
+  "close": "Close",
+  "language": "Language",
+  "languageName": "English",
+  "automatic": "Automatic (Telegram)",
+  "spins": "Spins",
+  "spinLimit": "of {limit}",
+  "nextSpin": "Next spin in {time}",
+  "full": "Fully charged",
+  "freeSpins": "Free spins",
+  "sponsors": "Sponsors",
+  "sponsorDescription": "Subscribe to a sponsor’s channel to earn bonus spins. Each reward is available once.",
+  "sponsorPreview": "Preview only. Subscriptions and rewards aren’t available yet.",
+  "play": "Play"
 }
