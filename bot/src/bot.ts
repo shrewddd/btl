@@ -1,11 +1,10 @@
 import { Bot } from "grammy";
+import { type AdminApi, adminApi } from "./api";
+import { createAdminConversation } from "./conversation";
 
-export function createBot(token: string) {
+export function createBot(token: string, api: AdminApi = adminApi()) {
   const bot = new Bot(token);
-
-  bot.chatType("private").on("message:text", async (ctx) => {
-    await ctx.reply(ctx.message.text, { link_preview_options: { is_disabled: true } });
-  });
+  bot.chatType("private").on("message:text", createAdminConversation(api));
 
   bot.catch(({ ctx }) => {
     console.error(`Failed to handle Telegram update ${ctx.update.update_id}`);

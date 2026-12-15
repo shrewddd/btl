@@ -9,9 +9,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@trpc/client": "11.36.13",
+    "@trpc/server": "11.36.13",
     "grammy": "1.48.0"
   },
   "devDependencies": {
+    "@btl/backend": "workspace:*",
     "@types/bun": "1.4.5"
   }
 }
