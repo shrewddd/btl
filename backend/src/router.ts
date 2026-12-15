@@ -1,11 +1,12 @@
-import { initTRPC, TRPCError } from "@trpc/server";
+import { TRPCError } from "@trpc/server";
 import { sql } from "drizzle-orm";
 import { db } from "./db";
+import { adminService, sponsorService } from "./services";
+import { createAdminRouter } from "./trpc/admin.router";
+import { procedure, router } from "./trpc/init";
 
-const trpc = initTRPC.create();
-
-export const appRouter = trpc.router({
-  status: trpc.procedure.query(async () => {
+export const appRouter = router({
+  status: procedure.query(async () => {
     try {
       await db.execute(sql`select 1`);
       return { connected: true };
@@ -16,3 +17,6 @@ export const appRouter = trpc.router({
 });
 
 export type AppRouter = typeof appRouter;
+
+export const adminRouter = createAdminRouter(adminService, sponsorService);
+export type AdminRouter = typeof adminRouter;
