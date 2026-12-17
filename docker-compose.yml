@@ -23,6 +23,7 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       DATABASE_URL: postgresql://btl:btl@postgres:5432/btl
+      TELEGRAM_BOT_ID:
       PORT: 3001
     ports:
       - "127.0.0.1:3001:3001"
