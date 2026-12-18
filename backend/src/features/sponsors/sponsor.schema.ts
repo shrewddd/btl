@@ -8,5 +8,3 @@ export const sponsorSchema = sponsorIdSchema.extend({
     .regex(/^@?[A-Za-z0-9_]{1,32}$/),
   spins: z.int32().positive(),
 });
-
-export type Sponsor = z.infer<typeof sponsorSchema>;

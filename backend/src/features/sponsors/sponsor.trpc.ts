@@ -2,9 +2,9 @@ import { TRPCError } from "@trpc/server";
 import { router } from "../../trpc/init";
 import type { adminProcedure } from "../../trpc/middleware";
 import { sponsorIdSchema, sponsorSchema } from "./sponsor.schema";
-import type { SponsorService } from "./sponsor.service";
+import type { SponsorService } from "./sponsor.type";
 
-export function createAdminSponsorRouter(sponsors: SponsorService, authorized: ReturnType<typeof adminProcedure>) {
+export function createSponsorRouter(sponsors: SponsorService, authorized: ReturnType<typeof adminProcedure>) {
   return router({
     list: authorized.query(() => sponsors.list()),
     add: authorized.input(sponsorSchema).mutation(async ({ input }) => {

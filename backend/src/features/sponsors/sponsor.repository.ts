@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import type { db } from "../../db";
 import { sponsors } from "../../db/schema";
-import type { Sponsor } from "./sponsor.schema";
+import type { Sponsor } from "./sponsor.type";
 
 export function createSponsorRepository(database: typeof db) {
   return {
@@ -18,5 +18,3 @@ export function createSponsorRepository(database: typeof db) {
     },
   };
 }
-
-export type SponsorRepository = ReturnType<typeof createSponsorRepository>;

@@ -1,5 +1,4 @@
-import type { SponsorRepository } from "./sponsor.repository";
-import type { Sponsor } from "./sponsor.schema";
+import type { Sponsor, SponsorRepository } from "./sponsor.type";
 
 export function createSponsorService(repository: SponsorRepository) {
   return {
@@ -13,5 +12,3 @@ export function createSponsorService(repository: SponsorRepository) {
     },
   };
 }
-
-export type SponsorService = ReturnType<typeof createSponsorService>;

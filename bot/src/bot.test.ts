@@ -19,7 +19,7 @@ test("bot translations have identical keys and no blank messages", () => {
 
 async function setup(sponsors: Sponsor[] = []) {
   const api = {
-    isAdmin: mock(async ({ adminId }: { adminId: number }) => adminId === 42),
+    check: mock(async ({ adminId }: { adminId: number }) => adminId === 42),
     list: mock(async () => sponsors),
     add: mock(async (entry: Sponsor) => entry),
     remove: mock(async (_input: { adminId: number; telegramId: number }) => sponsor),
@@ -31,8 +31,8 @@ async function setup(sponsors: Sponsor[] = []) {
       const input = JSON.parse(String(options?.body ?? searchParams.get("input")));
       const result = (data: unknown) => Response.json({ result: { data } });
       switch (pathname) {
-        case "/admin/trpc/isAdmin":
-          return result(await api.isAdmin(input));
+        case "/admin/trpc/admins.check":
+          return result(await api.check(input));
         case "/admin/trpc/sponsors.list":
           return result(await api.list());
         case "/admin/trpc/sponsors.add":
@@ -86,9 +86,9 @@ test("ignores groups, non-admins, idle messages and revoked access", async () =>
   await send("/admin", 43);
   await send(en.remove, 43);
   expect(responses).toHaveLength(0);
-  expect(api.isAdmin.mock.calls).toEqual([[{ adminId: 43 }]]);
+  expect(api.check.mock.calls).toEqual([[{ adminId: 43 }]]);
   expect(await send("/admin@test_bot")).toBe(en.menu);
-  api.isAdmin.mockResolvedValue(false);
+  api.check.mockResolvedValue(false);
   await send(en.remove);
   expect(api.list).not.toHaveBeenCalled();
   expect(responses).toHaveLength(1);

@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import type { AdminService } from "../features/admins/admin.service";
+import type { AdminService } from "../features/admins/admin.type";
 import { procedure } from "./init";
 
 export const playerProcedure = procedure.use(({ ctx, next }) => {

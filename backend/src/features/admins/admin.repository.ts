@@ -10,5 +10,3 @@ export function createAdminRepository(database: typeof db) {
     },
   };
 }
-
-export type AdminRepository = ReturnType<typeof createAdminRepository>;

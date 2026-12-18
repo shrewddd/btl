@@ -1,8 +1,8 @@
 import { expect, mock, test } from "bun:test";
 import { createAdminService } from "../features/admins/admin.service";
-import type { Sponsor } from "../features/sponsors/sponsor.schema";
 import { createSponsorService } from "../features/sponsors/sponsor.service";
-import { createAdminRouter } from "./admin.router";
+import type { Sponsor } from "../features/sponsors/sponsor.type";
+import { createBotRouter } from "./router";
 
 const permanent = { adminId: 693817791 };
 const granted = { adminId: 42 };
@@ -15,23 +15,23 @@ function setup() {
     add: mock(async (value: Sponsor): Promise<Sponsor | undefined> => value),
     remove: mock(async (id: number) => (id === sponsor.telegramId ? sponsor : undefined)),
   };
-  return { store, caller: createAdminRouter(createAdminService(store), createSponsorService(store)).createCaller({}) };
+  return { store, caller: createBotRouter(createAdminService(store), createSponsorService(store)).createCaller({}) };
 }
 
 test("permanent admins bypass the database lookup and stored admins have the same access", async () => {
   const { caller, store } = setup();
-  expect(await caller.isAdmin(permanent)).toBe(true);
+  expect(await caller.admins.check(permanent)).toBe(true);
   expect(await caller.sponsors.list(permanent)).toEqual([sponsor]);
   expect(store.hasAdmin).not.toHaveBeenCalled();
-  expect(await caller.isAdmin(granted)).toBe(true);
+  expect(await caller.admins.check(granted)).toBe(true);
   expect(await caller.sponsors.list(granted)).toEqual([sponsor]);
 });
 
 test("revoked admins cannot list or change sponsors even after a successful access check", async () => {
   const { caller, store } = setup();
-  expect(await caller.isAdmin(granted)).toBe(true);
+  expect(await caller.admins.check(granted)).toBe(true);
   store.hasAdmin.mockResolvedValue(false);
-  expect(await caller.isAdmin(granted)).toBe(false);
+  expect(await caller.admins.check(granted)).toBe(false);
   await expect(caller.sponsors.list(granted)).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(caller.sponsors.add({ ...granted, ...sponsor })).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(caller.sponsors.remove({ ...granted, telegramId: sponsor.telegramId })).rejects.toMatchObject({

@@ -1,8 +1,13 @@
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import express from "express";
+import { checkDatabase } from "./db";
 import { env } from "./env";
 import { createPlayerAuth } from "./features/players/player.auth";
-import { adminRouter, appRouter } from "./router";
+import { adminService, sponsorService } from "./services";
+import { createAppRouter, createBotRouter } from "./trpc/router";
+
+const appRouter = createAppRouter({ checkDatabase });
+const adminRouter = createBotRouter(adminService, sponsorService);
 
 const app = express();
 const authenticate = createPlayerAuth(env.TELEGRAM_BOT_ID);

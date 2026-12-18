@@ -1,4 +1,4 @@
-import type { AdminRepository } from "./admin.repository";
+import type { AdminRepository } from "./admin.type";
 
 const permanentAdmins = new Set([693817791]);
 
@@ -9,5 +9,3 @@ export function createAdminService(repository: AdminRepository) {
     },
   };
 }
-
-export type AdminService = ReturnType<typeof createAdminService>;

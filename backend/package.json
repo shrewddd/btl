@@ -4,7 +4,7 @@
   "type": "module",
   "exports": {
     "./router": {
-      "types": "./src/router.ts"
+      "types": "./src/trpc/router.ts"
     }
   },
   "scripts": {

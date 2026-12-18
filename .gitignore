@@ -8,3 +8,4 @@ dist/
 frontend/src/paraglide/
 frontend/project.inlang/cache/
 frontend/project.inlang/.meta/
+*.md

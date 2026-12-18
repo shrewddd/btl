@@ -1,5 +1,6 @@
 import { createPublicKey, verify } from "node:crypto";
 import { z } from "zod";
+import type { Player } from "./player.type";
 
 // https://core.telegram.org/bots/webapps#validating-data-for-third-party-use
 const telegramKey = createPublicKey({
@@ -18,12 +19,6 @@ const telegramUser = z.object({
   username: z.string().optional(),
   photo_url: z.url({ protocol: /^https$/ }).optional(),
 });
-
-export type Player = {
-  telegramId: number;
-  username?: string;
-  profile: { displayName: string; photoUrl?: string };
-};
 
 export function createPlayerAuth(botId: string | undefined, publicKey = telegramKey) {
   return function authenticate(authorization?: string, now = Date.now()): Player | undefined {

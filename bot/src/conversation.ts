@@ -31,7 +31,7 @@ export function createAdminConversation(api: AdminApi) {
       text === "/admin" || (ctx.me.username && text.toLowerCase() === `/admin@${ctx.me.username.toLowerCase()}`);
     const session = sessions.get(adminId) ?? {};
     if (!start && !session.step) return;
-    if (!(await api.isAdmin.query({ adminId }))) {
+    if (!(await api.admins.check.query({ adminId }))) {
       session.step = undefined;
       return;
     }

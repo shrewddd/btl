@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { createPlayerAuth } from "./player.auth";
-import { playerRouter } from "./player.router";
+import { playerRouter } from "./player.trpc";
 
 const botId = "123456789";
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
