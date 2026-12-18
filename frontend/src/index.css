@@ -55,3 +55,11 @@
 @utility hairline {
   border-width: var(--stroke);
 }
+
+@utility game-table {
+  /* Reserve the header, prompt and actions before sizing the circle. */
+  width: min(
+    100%,
+    max(16rem, calc(var(--tg-viewport-stable-height, 100svh) - var(--safe-top) - var(--safe-bottom) - 16rem))
+  );
+}

@@ -9,6 +9,7 @@ declare global {
         platform: string;
         ready(): void;
         expand(): void;
+        openTelegramLink(url: string): void;
         isVersionAtLeast(version: string): boolean;
         setBackgroundColor(color: string): void;
         setHeaderColor(color: string): void;
@@ -19,6 +20,7 @@ declare global {
           onClick(handler: BackHandler): void;
           offClick(handler: BackHandler): void;
         };
+        initData: string;
         initDataUnsafe: { user?: { first_name: string; photo_url?: string; language_code?: string } };
       };
     };
@@ -26,15 +28,19 @@ declare global {
 }
 
 const webApp = window.Telegram?.WebApp;
-export const player = webApp?.initDataUnsafe.user;
+export const user = webApp?.initDataUnsafe.user;
 
 defineCustomClientStrategy("custom-telegram", {
   getLocale() {
-    const language = player?.language_code?.split("-")[0]?.toLowerCase();
+    const language = user?.language_code?.split("-")[0]?.toLowerCase();
     return isLocale(language) ? language : undefined;
   },
   setLocale: () => undefined,
 });
+
+export function telegramAuthHeaders(): Record<string, string> {
+  return webApp?.initData ? { Authorization: `tma ${webApp.initData}` } : {};
+}
 
 export function initializeTelegram() {
   if (!webApp || webApp.platform === "unknown") return;
@@ -48,6 +54,15 @@ export function initializeTelegram() {
 
   webApp.expand();
   webApp.ready();
+}
+
+export function openTelegramChannel(handle: string) {
+  const url = `https://t.me/${handle}`;
+  if (webApp && webApp.platform !== "unknown") {
+    webApp.openTelegramLink(url);
+  } else {
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
 }
 
 export function onTelegramBack(close: BackHandler) {
