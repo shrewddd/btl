@@ -1,40 +1,42 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { router } from "../../trpc/init";
-import { playerProcedure } from "../../trpc/middleware";
+import { userProcedure } from "../../trpc/middleware";
+import { choiceSchema } from "./game.schema";
 import type { GameService } from "./game.type";
 
-const spinInput = z.strictObject({
-  membershipId: z.uuid(),
-  turnId: z.int().positive(),
-});
+const leaveInput = z.strictObject({ playerId: z.uuid() });
+const spinInput = leaveInput.extend({ turnId: z.int().positive() });
+const answerInput = spinInput.extend({ choice: choiceSchema });
 
-const leaveInput = z.strictObject({
-  membershipId: z.uuid(),
-});
+function actionResult(result: ReturnType<GameService["spin" | "answer"]>) {
+  if (result === "missing") throw new TRPCError({ code: "NOT_FOUND" });
+  if (result === "invalid") throw new TRPCError({ code: "CONFLICT" });
+  return result;
+}
 
 export function createGameRouter(game: GameService) {
   return router({
-    join: playerProcedure.input(z.void()).mutation(({ ctx }) => {
-      return game.join(ctx.player);
+    join: userProcedure.input(z.void()).mutation(({ ctx }) => {
+      return game.join(ctx.user);
     }),
 
-    state: playerProcedure.input(z.void()).query(({ ctx }) => {
-      return game.state(ctx.player.telegramId);
+    state: userProcedure.input(z.void()).query(({ ctx }) => {
+      return game.state(ctx.user.telegramId);
     }),
 
-    spin: playerProcedure.input(spinInput).mutation(({ ctx, input }) => {
-      const { membershipId, turnId } = input;
-      const result = game.spin(ctx.player.telegramId, membershipId, turnId);
-
-      if (result === "missing") throw new TRPCError({ code: "NOT_FOUND" });
-      if (result === "invalid") throw new TRPCError({ code: "CONFLICT" });
-
-      return result;
+    spin: userProcedure.input(spinInput).mutation(({ ctx, input }) => {
+      const { playerId, turnId } = input;
+      return actionResult(game.spin(ctx.user.telegramId, playerId, turnId));
     }),
 
-    leave: playerProcedure.input(leaveInput).mutation(({ ctx, input }) => {
-      return game.leave(ctx.player.telegramId, input.membershipId);
+    answer: userProcedure.input(answerInput).mutation(({ ctx, input }) => {
+      const { playerId, turnId, choice } = input;
+      return actionResult(game.answer(ctx.user.telegramId, playerId, turnId, choice));
+    }),
+
+    leave: userProcedure.input(leaveInput).mutation(({ ctx, input }) => {
+      return game.leave(ctx.user.telegramId, input.playerId);
     }),
   });
 }

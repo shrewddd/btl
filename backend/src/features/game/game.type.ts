@@ -1,31 +1,45 @@
-import type { Player } from "../players/player.type";
+import type { z } from "zod";
+import type { User } from "../users/user.type";
+import type { choiceSchema } from "./game.schema";
 import type { createGameService } from "./game.service";
 
-export type MembershipId = string;
+export type PlayerId = string;
+export type Choice = z.infer<typeof choiceSchema>;
+type Outcome = Choice | "timeout";
+
+type SpinDetails = { target: PlayerId; spinStartedAt: number; spinEndsAt: number };
+type TurnResult = { spinnerOutcome: Outcome; targetOutcome: Outcome };
 
 export type Turn = {
   turnId: number;
-  spinner: MembershipId;
+  spinner: PlayerId;
   deadline: number;
-} & ({ phase: "waiting" } | { phase: "spinning" | "choosing" | "reveal"; target: MembershipId; landsAt: number });
+} & (
+  | { phase: "waiting" }
+  | (SpinDetails & { phase: "spinning" | "choosing" })
+  | (SpinDetails & { phase: "reveal"; result: TurnResult })
+);
 
-export type TurnSeat = { id: MembershipId };
-export type Table<S extends TurnSeat = TurnSeat> = { seats: S[]; turn: Turn };
+type PlayerBase = { id: PlayerId; profile: User["profile"] };
+export type HumanPlayer = PlayerBase & { isBot: false; telegramId: number; lastSeen: number; hasLeft: boolean };
+export type BotPlayer = PlayerBase & { isBot: true };
+export type Player = HumanPlayer | BotPlayer;
+
+export type Room = {
+  id: string;
+  players: Player[];
+  turn: Turn;
+  pendingChoices: Partial<Record<PlayerId, Choice>>;
+};
+
+export type PlayerSession = { room: Room; player: HumanPlayer };
 
 export type TurnOptions = {
   now?: () => number;
   randomIndex?: (count: number) => number;
 };
 
-type PublicSeat = TurnSeat & { profile: Player["profile"] };
-export type HumanSeat = PublicSeat & { isBot: false; telegramId: number; lastSeen: number };
-export type Seat = HumanSeat | (PublicSeat & { isBot: true });
-
-export type Room = Table<Seat> & { id: string };
-export type Membership = { room: Room; seat: HumanSeat };
-
 export type GameOptions = TurnOptions & {
-  initialRooms?: readonly Room[];
   capacity?: number;
 };
 

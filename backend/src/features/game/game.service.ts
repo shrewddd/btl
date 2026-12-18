@@ -1,114 +1,124 @@
 import { randomUUID } from "node:crypto";
-import type { Player } from "../players/player.type";
-import type { GameOptions, HumanSeat, Membership, MembershipId, Room, Seat } from "./game.type";
+import type { User } from "../users/user.type";
+import { bot } from "./bot";
+import type { Choice, GameOptions, HumanPlayer, Player, PlayerId, PlayerSession, Room, Turn } from "./game.type";
 import { defaultRoomCapacity, inactivityMs } from "./turn.config";
-import { createTurnRules } from "./turns";
+import { createTurnRules, submitChoice } from "./turns";
 
-function bot(index: number): Seat {
-  return { id: randomUUID(), isBot: true, profile: { displayName: `Bot ${index + 1}` } };
+function isTurnParticipant(turn: Turn, playerId: PlayerId) {
+  return turn.phase !== "waiting" && (turn.spinner === playerId || turn.target === playerId);
 }
 
-export function createGameService({
-  initialRooms = [],
-  capacity = defaultRoomCapacity,
-  now = Date.now,
-  randomIndex,
-}: GameOptions = {}) {
+export function createGameService({ capacity = defaultRoomCapacity, now = Date.now, randomIndex }: GameOptions = {}) {
   if (!Number.isInteger(capacity) || capacity < 2) throw new RangeError("Invalid room capacity");
   const rules = createTurnRules({ now, randomIndex });
-  const rooms = new Set(structuredClone(initialRooms));
-  const members = new Map<number, Membership>();
+  const rooms = new Set<Room>();
+  const sessions = new Map<number, PlayerSession>();
 
-  for (const room of rooms) {
-    for (const seat of room.seats) {
-      if (!seat.isBot) members.set(seat.telegramId, { room, seat });
-    }
+  function replace(room: Room, index: number, player: Player, time: number) {
+    rules.setPlayers(room, room.players.with(index, player), time);
   }
 
-  function replace(room: Room, index: number, seat: Seat) {
-    rules.setSeats(room, room.seats.with(index, seat));
-  }
-
-  function seatPlayer(seat: HumanSeat): Room {
+  function joinRoom(player: HumanPlayer): Room {
     for (const room of rooms) {
-      const turn = rules.advance(room);
-      const index = room.seats.findIndex(
-        (s) => s.isBot && s.id !== turn.spinner && (turn.phase === "waiting" || s.id !== turn.target),
+      const time = now();
+      const turn = rules.advance(room, time);
+      if (room.players.some((candidate) => !candidate.isBot && candidate.telegramId === player.telegramId)) continue;
+
+      const index = room.players.findIndex(
+        (candidate) =>
+          candidate.isBot &&
+          candidate.id !== turn.spinner &&
+          (turn.phase === "waiting" || candidate.id !== turn.target),
       );
       if (index < 0) continue;
-      replace(room, index, seat);
+      replace(room, index, player, time);
       return room;
     }
-    const seats = Array.from({ length: capacity }, (_, index) => (index === 0 ? seat : bot(index)));
-    const room = { id: randomUUID(), seats, turn: rules.firstTurn(seats) };
+    const players = Array.from({ length: capacity }, (_, index) => (index === 0 ? player : bot(index)));
+    const room = { id: randomUUID(), players, turn: rules.firstTurn(players), pendingChoices: {} };
     rooms.add(room);
     return room;
   }
 
-  function remove(id: number, { room, seat }: Membership) {
-    members.delete(id);
-    const index = room.seats.findIndex((s) => s.id === seat.id);
-    replace(room, index, bot(index));
-    if (room.seats.every((s) => s.isBot)) rooms.delete(room);
+  function removePlayer({ room, player }: PlayerSession) {
+    sessions.delete(player.telegramId);
+    const time = now();
+    const turn = rules.advance(room, time);
+    if (isTurnParticipant(turn, player.id)) {
+      player.hasLeft = true;
+      if (turn.phase === "choosing") submitChoice(room, player.id, "reject", time);
+    } else {
+      const index = room.players.indexOf(player);
+      replace(room, index, bot(index), time);
+    }
+    if (room.players.every((candidate) => candidate.isBot || candidate.hasLeft)) rooms.delete(room);
   }
 
   function expireInactive() {
     const cutoff = now() - inactivityMs;
-    for (const [id, member] of members) {
-      if (member.seat.lastSeen <= cutoff) remove(id, member);
+    for (const session of sessions.values()) {
+      if (session.player.lastSeen <= cutoff) removePlayer(session);
     }
   }
 
-  function snapshot(member: Membership) {
-    const { room, seat } = member;
-    seat.lastSeen = now();
+  function snapshot({ room, player }: PlayerSession) {
+    player.lastSeen = now();
+    const turn = rules.advance(room, player.lastSeen);
     return {
       roomId: room.id,
-      membershipId: seat.id,
-      serverTime: seat.lastSeen,
-      seats: room.seats.map((s) => ({ id: s.id, isBot: s.isBot, profile: { ...s.profile } })),
-      turn: { ...rules.advance(room, seat.lastSeen) },
+      playerId: player.id,
+      serverTime: player.lastSeen,
+      players: room.players.map(({ id, isBot, profile }) => ({ id, isBot, profile: { ...profile } })),
+      turn: structuredClone(turn),
+      answered: room.pendingChoices[player.id] !== undefined,
     };
   }
 
-  function active(id: number) {
-    const member = members.get(id);
-    if (!member || now() - member.seat.lastSeen < inactivityMs) return member;
-    remove(id, member);
+  function active(telegramId: number) {
+    const session = sessions.get(telegramId);
+    if (!session || now() - session.player.lastSeen < inactivityMs) return session;
+    removePlayer(session);
   }
 
   return {
-    exportRooms: () => structuredClone([...rooms]),
     expireInactive,
-    join(player: Player) {
+    join({ telegramId, profile }: User) {
       expireInactive();
-      const existing = members.get(player.telegramId);
+      const existing = sessions.get(telegramId);
       if (existing) return snapshot(existing);
-      const seat: HumanSeat = {
+      const player: HumanPlayer = {
         id: randomUUID(),
         isBot: false,
-        telegramId: player.telegramId,
+        telegramId,
         lastSeen: now(),
-        profile: { ...player.profile },
+        hasLeft: false,
+        profile: { ...profile },
       };
-      const member = { room: seatPlayer(seat), seat };
-      members.set(player.telegramId, member);
-      return snapshot(member);
+      const session = { room: joinRoom(player), player };
+      sessions.set(telegramId, session);
+      return snapshot(session);
     },
-    state(id: number) {
-      const member = active(id);
-      return member ? snapshot(member) : null;
+    state(telegramId: number) {
+      const session = active(telegramId);
+      return session ? snapshot(session) : null;
     },
-    spin(id: number, membershipId: MembershipId, turnId: number) {
-      const member = active(id);
-      if (!member || member.seat.id !== membershipId) return "missing";
-      if (!rules.spin(member.room, turnId, member.seat.id)) return "invalid";
-      return snapshot(member);
+    spin(telegramId: number, playerId: PlayerId, turnId: number) {
+      const session = active(telegramId);
+      if (!session || session.player.id !== playerId) return "missing";
+      if (!rules.spin(session.room, turnId, playerId)) return "invalid";
+      return snapshot(session);
     },
-    leave(id: number, membershipId: MembershipId) {
-      const member = active(id);
-      if (!member || member.seat.id !== membershipId) return false;
-      remove(id, member);
+    answer(telegramId: number, playerId: PlayerId, turnId: number, choice: Choice) {
+      const session = active(telegramId);
+      if (!session || session.player.id !== playerId) return "missing";
+      if (!rules.answer(session.room, turnId, playerId, choice)) return "invalid";
+      return snapshot(session);
+    },
+    leave(telegramId: number, playerId: PlayerId) {
+      const session = active(telegramId);
+      if (!session || session.player.id !== playerId) return false;
+      removePlayer(session);
       return true;
     },
   };

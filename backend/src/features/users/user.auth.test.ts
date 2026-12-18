@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { createPlayerAuth } from "./player.auth";
-import { playerRouter } from "./player.trpc";
+import { createUserAuth } from "./user.auth";
+import { userRouter } from "./user.trpc";
 
 const botId = "123456789";
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-const authenticate = createPlayerAuth(botId, publicKey);
+const authenticate = createUserAuth(botId, publicKey);
 const now = 1_800_000_000_000;
 const alice = {
   id: 2 ** 40,
@@ -23,22 +23,24 @@ function launch(user = JSON.stringify(alice), date = String(now / 1000)) {
 }
 
 test("two signed launches have independent private identities and public profiles", async () => {
-  for (const user of [alice, bob]) {
-    const player = authenticate(launch(JSON.stringify(user)), now);
-    expect(player?.telegramId).toBe(user.id);
-    expect(player?.username).toBe(user.username);
-    const profile = await playerRouter.createCaller({ player }).profile();
+  for (const telegramUser of [alice, bob]) {
+    const user = authenticate(launch(JSON.stringify(telegramUser)), now);
+    expect(user?.telegramId).toBe(telegramUser.id);
+    expect(user?.username).toBe(telegramUser.username);
+    const profile = await userRouter.createCaller({ user }).profile();
     expect(JSON.parse(JSON.stringify(profile))).toEqual(
-      user === alice ? { displayName: alice.first_name, photoUrl: alice.photo_url } : { displayName: bob.first_name },
+      telegramUser === alice
+        ? { displayName: alice.first_name, photoUrl: alice.photo_url }
+        : { displayName: bob.first_name },
     );
   }
 });
 
 test("launch data must be signed for this bot by the trusted key", () => {
   const header = launch();
-  expect(createPlayerAuth(undefined, publicKey)(header, now)).toBeUndefined();
-  expect(createPlayerAuth("987654321", publicKey)(header, now)).toBeUndefined();
-  expect(createPlayerAuth(botId)(header, now)).toBeUndefined();
+  expect(createUserAuth(undefined, publicKey)(header, now)).toBeUndefined();
+  expect(createUserAuth("987654321", publicKey)(header, now)).toBeUndefined();
+  expect(createUserAuth(botId)(header, now)).toBeUndefined();
   for (const invalid of [
     undefined,
     header.slice(4),
@@ -65,7 +67,7 @@ test("a launch expires after one hour and a fresh launch restores access", () =>
   expect(authenticate(launch(JSON.stringify(alice), String(expiry / 1000)), expiry)?.telegramId).toBe(alice.id);
 });
 
-test("invalid signed fields cannot produce a player", () => {
+test("invalid signed fields cannot produce a user", () => {
   for (const user of [
     "",
     "not-json",
@@ -79,9 +81,9 @@ test("invalid signed fields cannot produce a player", () => {
   expect(authenticate(launch(undefined, "invalid"), now)).toBeUndefined();
 });
 
-test("profile requires a verified player and rejects an actor supplied in the input", async () => {
-  await expect(playerRouter.createCaller({}).profile()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  const caller = playerRouter.createCaller({ player: authenticate(launch(), now) });
-  // @ts-expect-error Simulate an untyped client supplying another player's identity.
+test("profile requires a verified user and rejects an actor supplied in the input", async () => {
+  await expect(userRouter.createCaller({}).profile()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  const caller = userRouter.createCaller({ user: authenticate(launch(), now) });
+  // @ts-expect-error Simulate an untyped client supplying another user's identity.
   await expect(caller.profile({ telegramId: bob.id })).rejects.toMatchObject({ code: "BAD_REQUEST" });
 });

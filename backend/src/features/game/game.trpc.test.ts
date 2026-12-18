@@ -1,64 +1,65 @@
 import { expect, test } from "bun:test";
 import { createGameService } from "./game.service";
 import { createGameRouter } from "./game.trpc";
-import { defaultRoomCapacity } from "./turn.config";
+import { defaultRoomCapacity, spinDurationMs } from "./turn.config";
 
-function setup(capacity = defaultRoomCapacity) {
-  const game = createGameService({ capacity, now: () => 0, randomIndex: () => 0 });
+function setup(capacity = defaultRoomCapacity, now = () => 0) {
+  const game = createGameService({ capacity, now, randomIndex: () => 0 });
   const router = createGameRouter(game);
 
   return {
     router,
     guest: router.createCaller({}),
-    alice: router.createCaller({ player: { telegramId: 1, profile: { displayName: "Alice" } } }),
-    bob: router.createCaller({ player: { telegramId: 2, profile: { displayName: "Bob" } } }),
+    alice: router.createCaller({ user: { telegramId: 1, profile: { displayName: "Alice" } } }),
+    bob: router.createCaller({ user: { telegramId: 2, profile: { displayName: "Bob" } } }),
   };
 }
 
 test("a guest cannot play", async () => {
   const { guest } = setup();
-  const membershipId = crypto.randomUUID();
+  const playerId = crypto.randomUUID();
   const unauthorized = { code: "UNAUTHORIZED" };
 
   await expect(guest.join()).rejects.toMatchObject(unauthorized);
   await expect(guest.state()).rejects.toMatchObject(unauthorized);
-  await expect(guest.spin({ membershipId, turnId: 1 })).rejects.toMatchObject(unauthorized);
-  await expect(guest.leave({ membershipId })).rejects.toMatchObject(unauthorized);
+  await expect(guest.spin({ playerId, turnId: 1 })).rejects.toMatchObject(unauthorized);
+  await expect(guest.answer({ playerId, turnId: 1, choice: "accept" })).rejects.toMatchObject(unauthorized);
+  await expect(guest.leave({ playerId })).rejects.toMatchObject(unauthorized);
 });
 
 test("Alice and Bob see the same spin until Alice leaves", async () => {
   const { alice, bob } = setup();
   expect(await alice.state()).toBeNull();
 
-  const aliceSeat = await alice.join();
-  const bobSeat = await bob.join();
-  expect(bobSeat.roomId).toBe(aliceSeat.roomId);
+  const aliceState = await alice.join();
+  const bobState = await bob.join();
+  expect(bobState.roomId).toBe(aliceState.roomId);
 
-  const spin = await alice.spin({ membershipId: aliceSeat.membershipId, turnId: aliceSeat.turn.turnId });
-  expect(spin.turn).toMatchObject({ phase: "spinning", target: bobSeat.membershipId });
+  const spin = await alice.spin({ playerId: aliceState.playerId, turnId: aliceState.turn.turnId });
+  expect(spin.turn).toMatchObject({ phase: "spinning", target: bobState.playerId });
   expect((await bob.state())?.turn).toEqual(spin.turn);
 
-  expect(await alice.leave({ membershipId: aliceSeat.membershipId })).toBe(true);
+  expect(await alice.leave({ playerId: aliceState.playerId })).toBe(true);
   expect(await alice.state()).toBeNull();
 });
 
-test("Bob cannot use Alice's membership or spin out of turn", async () => {
+test("Bob cannot use Alice's player ID or spin out of turn", async () => {
   const { alice, bob } = setup();
-  const aliceSeat = await alice.join();
-  const bobSeat = await bob.join();
+  const aliceState = await alice.join();
+  const bobState = await bob.join();
 
-  const stolen = { membershipId: aliceSeat.membershipId, turnId: 1 };
-  const own = { membershipId: bobSeat.membershipId, turnId: 1 };
+  const stolen = { playerId: aliceState.playerId, turnId: 1 };
+  const own = { playerId: bobState.playerId, turnId: 1 };
   await expect(bob.spin(stolen)).rejects.toMatchObject({ code: "NOT_FOUND" });
   await expect(bob.spin(own)).rejects.toMatchObject({ code: "CONFLICT" });
-  expect(await bob.leave({ membershipId: aliceSeat.membershipId })).toBe(false);
+  expect(await bob.leave({ playerId: aliceState.playerId })).toBe(false);
   expect(await alice.state()).not.toBeNull();
 });
 
 test("the client cannot choose the actor or target, or replay a spin", async () => {
   const { alice } = setup();
-  const { membershipId } = await alice.join();
-  const spin = { membershipId, turnId: 1 };
+  const { playerId } = await alice.join();
+  const spin = { playerId, turnId: 1 };
 
   const forgedActor = { ...spin, telegramId: 2 };
   const chosenTarget = { ...spin, target: "bob" };
@@ -69,21 +70,57 @@ test("the client cannot choose the actor or target, or replay a spin", async () 
   await expect(alice.spin(spin)).rejects.toMatchObject({ code: "CONFLICT" });
 });
 
+test("a player cannot submit a timeout as a choice", async () => {
+  const { alice } = setup();
+  const { playerId } = await alice.join();
+  // @ts-expect-error Only the server can decide a player timed out.
+  await expect(alice.answer({ playerId, turnId: 1, choice: "timeout" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+});
+
 test.each([6, 10])("concurrent joins fill a room of %i before opening another", async (capacity) => {
   const { router, alice } = setup(capacity);
   const [first, retry] = await Promise.all([alice.join(), alice.join()]);
   expect(retry).toEqual(first);
-  expect(first.seats.filter((seat) => seat.isBot)).toHaveLength(capacity - 1);
+  expect(first.players.filter((player) => player.isBot)).toHaveLength(capacity - 1);
 
   const joins = [];
   for (let id = 2; id <= capacity + 1; id++) {
-    const player = { telegramId: id, profile: { displayName: "Player" } };
-    joins.push(router.createCaller({ player }).join());
+    const user = { telegramId: id, profile: { displayName: "User" } };
+    joins.push(router.createCaller({ user }).join());
   }
   const arrivals = await Promise.all(joins);
   expect(arrivals.filter((room) => room.roomId !== first.roomId)).toHaveLength(1);
 
   const room = await alice.state();
-  expect(room?.seats.every((seat) => !seat.isBot)).toBe(true);
-  expect(new Set(room?.seats.map((seat) => seat.id)).size).toBe(capacity);
+  expect(room?.players.every((player) => !player.isBot)).toBe(true);
+  expect(new Set(room?.players.map((player) => player.id)).size).toBe(capacity);
+});
+
+test("only the pair can submit one private choice each, then everyone sees the same result", async () => {
+  let time = 0;
+  const { alice, bob, router } = setup(3, () => time);
+  const spectator = router.createCaller({ user: { telegramId: 3, profile: { displayName: "Carol" } } });
+  const a = await alice.join();
+  const b = await bob.join();
+  const c = await spectator.join();
+  const turn = { playerId: a.playerId, turnId: 1 };
+  const answer = { ...turn, choice: "accept" as const };
+  const conflict = { code: "CONFLICT" };
+  await alice.spin(turn);
+  await expect(alice.answer(answer)).rejects.toMatchObject(conflict);
+  time = spinDurationMs;
+  const before = await bob.state();
+  const submitted = await alice.answer(answer);
+  expect(submitted.answered).toBe(true);
+  expect(submitted).not.toHaveProperty("pendingChoices");
+  expect((await alice.state())?.answered).toBe(true);
+  expect(await bob.state()).toEqual(before);
+  expect(JSON.stringify(await spectator.state())).not.toContain("accept");
+  await expect(spectator.answer({ ...answer, playerId: c.playerId })).rejects.toMatchObject(conflict);
+  await expect(bob.answer(answer)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  await expect(alice.answer({ ...answer, choice: "reject" })).rejects.toMatchObject(conflict);
+  const result = await bob.answer({ ...answer, playerId: b.playerId, choice: "reject" });
+  expect(result.turn.phase).toBe("reveal");
+  expect(result.turn).toHaveProperty("result", { spinnerOutcome: "accept", targetOutcome: "reject" });
+  expect((await spectator.state())?.turn).toEqual(result.turn);
 });

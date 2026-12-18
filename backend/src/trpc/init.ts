@@ -1,4 +1,4 @@
 import { initTRPC } from "@trpc/server";
-import type { Player } from "../features/players/player.type";
+import type { User } from "../features/users/user.type";
 
-export const { router, procedure } = initTRPC.context<{ player?: Player; isBot?: boolean }>().create();
+export const { router, procedure } = initTRPC.context<{ user?: User; isBot?: boolean }>().create();

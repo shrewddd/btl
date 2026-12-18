@@ -30,10 +30,10 @@ function setup() {
   return { store, router, caller: router.createCaller({ isBot: true }) };
 }
 
-test("guests, players and the bot can read complete sponsors without an admin lookup", async () => {
+test("guests, users and the bot can read complete sponsors without an admin lookup", async () => {
   const { router, caller, store } = setup();
-  const player = router.createCaller({ player: { telegramId: 7, profile: { displayName: "Player" } } });
-  for (const client of [router.createCaller({}), player, caller]) {
+  const user = router.createCaller({ user: { telegramId: 7, profile: { displayName: "User" } } });
+  for (const client of [router.createCaller({}), user, caller]) {
     expect(await client.sponsors.list()).toStrictEqual([sponsor]);
   }
   expect(store.hasAdmin).not.toHaveBeenCalled();
@@ -95,12 +95,12 @@ test("remove identifies a sponsor by Telegram chat ID and reports missing rows",
   await expect(caller.sponsors.remove({ ...granted, telegramId: -99 })).rejects.toMatchObject({ code: "NOT_FOUND" });
 });
 
-test("player credentials cannot authorize a supplied admin ID", async () => {
+test("user credentials cannot authorize a supplied admin ID", async () => {
   const { router, store } = setup();
-  const player = router.createCaller({ player: { telegramId: 42, profile: { displayName: "Player" } } });
-  await expect(player.admins.check(permanent)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  await expect(player.sponsors.add({ ...permanent, ...sponsor })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
-  await expect(player.sponsors.remove({ ...permanent, telegramId: sponsor.telegramId })).rejects.toMatchObject({
+  const user = router.createCaller({ user: { telegramId: 42, profile: { displayName: "User" } } });
+  await expect(user.admins.check(permanent)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(user.sponsors.add({ ...permanent, ...sponsor })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  await expect(user.sponsors.remove({ ...permanent, telegramId: sponsor.telegramId })).rejects.toMatchObject({
     code: "UNAUTHORIZED",
   });
   expect(store.add).not.toHaveBeenCalled();
@@ -129,7 +129,7 @@ test("only an authenticated caller reaches admin operations", async () => {
     const headers = { authorization: "Bearer bot-secret" };
 
     expect((await fetch(`${base}/api/trpc/status`)).status).toBe(200);
-    expect((await fetch(`${base}/api/trpc/player.profile`, { headers })).status).toBe(401);
+    expect((await fetch(`${base}/api/trpc/user.profile`, { headers })).status).toBe(401);
     expect((await fetch(url)).status).toBe(401);
     const input = encodeURIComponent(JSON.stringify({ 1: granted }));
     const batch = await fetch(`${base}/api/trpc/status,admins.check?batch=1&input=${input}`);

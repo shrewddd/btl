@@ -1,77 +1,151 @@
 import { randomInt } from "node:crypto";
-import type { MembershipId, Table, Turn, TurnOptions, TurnSeat } from "./game.type";
-import { choiceWindowMs, flightMs, revealMs, spinWindowMs } from "./turn.config";
+import { bot } from "./bot";
+import type { Choice, Player, PlayerId, Room, Turn, TurnOptions } from "./game.type";
+import {
+  botChoiceDelayMs,
+  botSpinDelayMs,
+  choiceTimeoutMs,
+  revealDurationMs,
+  spinDurationMs,
+  spinTimeoutMs,
+} from "./turn.config";
 
-function validateSeats(seats: TurnSeat[]) {
-  if (seats.length < 2 || new Set(seats.map((s) => s.id)).size !== seats.length) {
-    throw new Error("Bottle turns require at least two distinct occupied seats");
+function validatePlayers(players: Player[]) {
+  if (players.length < 2 || new Set(players.map((player) => player.id)).size !== players.length) {
+    throw new Error("Bottle turns require at least two distinct players");
   }
 }
 
-function waiting(turnId: number, spinner: MembershipId, time: number): Turn {
-  return { phase: "waiting", turnId, spinner, deadline: time + spinWindowMs };
+function waiting(turnId: number, spinner: Player, time: number): Turn {
+  const delay = spinner.isBot ? botSpinDelayMs : spinTimeoutMs;
+  return { phase: "waiting", turnId, spinner: spinner.id, deadline: time + delay };
+}
+
+function reveal(room: Room, time: number) {
+  const { turn, pendingChoices } = room;
+  if (turn.phase !== "choosing") return;
+
+  room.turn = {
+    ...turn,
+    phase: "reveal",
+    deadline: time + revealDurationMs,
+    result: {
+      spinnerOutcome: pendingChoices[turn.spinner] ?? "timeout",
+      targetOutcome: pendingChoices[turn.target] ?? "timeout",
+    },
+  };
+  room.pendingChoices = {};
+}
+
+export function submitChoice(room: Room, playerId: PlayerId, choice: Choice, time: number) {
+  const { turn, pendingChoices } = room;
+  if (turn.phase !== "choosing") return false;
+  if (playerId !== turn.spinner && playerId !== turn.target) return false;
+  if (pendingChoices[playerId] !== undefined) return false;
+
+  pendingChoices[playerId] = choice;
+  if (pendingChoices[turn.spinner] && pendingChoices[turn.target]) reveal(room, time);
+  return true;
 }
 
 export function createTurnRules({ now = Date.now, randomIndex = randomInt }: TurnOptions = {}) {
-  function pickSeat(seats: TurnSeat[], exclude?: MembershipId) {
-    const eligible = seats.filter((seat) => seat.id !== exclude);
-    const seat = eligible[randomIndex(eligible.length)];
-    if (!seat) throw new RangeError("Invalid random seat index");
-    return seat.id;
+  function pickPlayer(players: Player[], exclude?: PlayerId) {
+    const eligible = players.filter((player) => player.id !== exclude);
+    const player = eligible[randomIndex(eligible.length)];
+    if (!player) throw new RangeError("Invalid random player index");
+    return player;
   }
 
-  function advance(room: Table, time = now()) {
-    while (time >= room.turn.deadline) {
-      const { turn, seats } = room;
+  function chooseForBot(): Choice {
+    return randomIndex(2) === 0 ? "accept" : "reject";
+  }
+
+  function startSpin(room: Room, spinStartedAt: number) {
+    const { turn } = room;
+    const spinEndsAt = spinStartedAt + spinDurationMs;
+    const target = pickPlayer(room.players, turn.spinner).id;
+    room.turn = { ...turn, phase: "spinning", target, spinStartedAt, spinEndsAt, deadline: spinEndsAt };
+  }
+
+  // Replay due bot actions and deadlines in order, even after a gap between polls.
+  function advance(room: Room, time = now()) {
+    const isBot = (id: PlayerId) => room.players.some((player) => player.id === id && player.isBot);
+
+    while (true) {
+      const { turn, players } = room;
+
       switch (turn.phase) {
         case "waiting":
-          room.turn = waiting(turn.turnId + 1, pickSeat(seats, turn.spinner), turn.deadline);
+          if (time < turn.deadline) return turn;
+          if (isBot(turn.spinner)) {
+            startSpin(room, turn.deadline);
+          } else {
+            room.turn = waiting(turn.turnId + 1, pickPlayer(players, turn.spinner), turn.deadline);
+          }
           break;
+
         case "spinning":
-          room.turn = { ...turn, phase: "choosing", deadline: turn.landsAt + choiceWindowMs };
+          if (time < turn.deadline) return turn;
+          room.turn = { ...turn, phase: "choosing", deadline: turn.spinEndsAt + choiceTimeoutMs };
+          for (const player of players) {
+            if (!player.isBot && player.hasLeft) submitChoice(room, player.id, "reject", turn.spinEndsAt);
+          }
           break;
-        case "choosing":
-          room.turn = { ...turn, phase: "reveal", deadline: turn.deadline + revealMs };
+
+        case "choosing": {
+          const choiceAt = turn.spinEndsAt + botChoiceDelayMs;
+          if (time >= choiceAt) {
+            for (const id of [turn.spinner, turn.target]) {
+              if (!isBot(id) || room.pendingChoices[id] !== undefined) continue;
+              submitChoice(room, id, chooseForBot(), choiceAt);
+            }
+            if (room.turn.phase === "reveal") break;
+          }
+
+          if (time < turn.deadline) return turn;
+          reveal(room, turn.deadline);
           break;
+        }
+
         case "reveal": {
-          const present = seats.some((seat) => seat.id === turn.target);
-          room.turn = waiting(turn.turnId + 1, present ? turn.target : pickSeat(seats), turn.deadline);
+          if (time < turn.deadline) return turn;
+          room.players = players.map((player, index) => (!player.isBot && player.hasLeft ? bot(index) : player));
+          const nextSpinner = room.players.find((player) => player.id === turn.target) ?? pickPlayer(room.players);
+          room.turn = waiting(turn.turnId + 1, nextSpinner, turn.deadline);
           break;
         }
       }
     }
-    return room.turn;
   }
 
   return {
     advance,
-    firstTurn(seats: TurnSeat[]) {
-      validateSeats(seats);
-      return waiting(1, pickSeat(seats), now());
+    firstTurn(players: Player[]) {
+      validatePlayers(players);
+      return waiting(1, pickPlayer(players), now());
     },
-    setSeats<S extends TurnSeat>(room: Table<S>, seats: S[]) {
-      validateSeats(seats);
-      const time = now();
+    setPlayers(room: Room, players: Player[], time = now()) {
+      validatePlayers(players);
       const turn = advance(room, time);
-      room.seats = seats;
-      if (turn.phase === "waiting" && !seats.some((s) => s.id === turn.spinner)) {
-        room.turn = waiting(turn.turnId + 1, pickSeat(seats), time);
+      room.players = players;
+      if (turn.phase === "waiting" && !players.some((player) => player.id === turn.spinner)) {
+        room.turn = waiting(turn.turnId + 1, pickPlayer(players), time);
       }
     },
-    spin(room: Table, turnId: number, actor: MembershipId) {
+    spin(room: Room, turnId: number, playerId: PlayerId) {
       const time = now();
       const turn = advance(room, time);
-      if (turn.phase !== "waiting" || turn.turnId !== turnId || turn.spinner !== actor) return false;
-      const landsAt = time + flightMs;
-      room.turn = { ...turn, phase: "spinning", target: pickSeat(room.seats, actor), landsAt, deadline: landsAt };
+      if (turn.phase !== "waiting" || turn.turnId !== turnId || turn.spinner !== playerId) return false;
+      startSpin(room, time);
       return true;
     },
-    onBothChoicesLocked(room: Table, turnId: number) {
+    answer(room: Room, turnId: number, playerId: PlayerId, choice: Choice) {
       const time = now();
       const turn = advance(room, time);
-      if (turn.phase !== "choosing" || turn.turnId !== turnId) return false;
-      room.turn = { ...turn, phase: "reveal", deadline: time + revealMs };
-      return true;
+
+      if (turn.turnId !== turnId) return false;
+
+      return submitChoice(room, playerId, choice, time);
     },
   };
 }

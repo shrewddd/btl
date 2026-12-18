@@ -3,9 +3,9 @@ import { createAdminRouter } from "../features/admins/admin.trpc";
 import type { AdminService } from "../features/admins/admin.type";
 import { createGameRouter } from "../features/game/game.trpc";
 import type { GameService } from "../features/game/game.type";
-import { playerRouter } from "../features/players/player.trpc";
 import { createSponsorRouter } from "../features/sponsors/sponsor.trpc";
 import type { SponsorService } from "../features/sponsors/sponsor.type";
+import { userRouter } from "../features/users/user.trpc";
 import { procedure, router } from "./init";
 
 export function createAppRouter({
@@ -21,7 +21,7 @@ export function createAppRouter({
 }) {
   return router({
     game: createGameRouter(game),
-    player: playerRouter,
+    user: userRouter,
     admins: createAdminRouter(admins),
     sponsors: createSponsorRouter(sponsors),
     status: procedure.query(async () => {
