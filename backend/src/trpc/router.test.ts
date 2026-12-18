@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import express from "express";
 import { createAdminService } from "../features/admins/admin.service";
+import { createGameService } from "../features/game/game.service";
 import { createSponsorService } from "../features/sponsors/sponsor.service";
 import type { Sponsor } from "../features/sponsors/sponsor.type";
 import { createContextFactory } from "./context";
@@ -21,6 +22,7 @@ function setup() {
   };
   const admins = createAdminService(store);
   const router = createAppRouter({
+    game: createGameService(),
     admins,
     sponsors: createSponsorService(store, admins),
     checkDatabase: async () => {},
