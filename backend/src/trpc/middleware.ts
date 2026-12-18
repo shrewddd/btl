@@ -1,6 +1,5 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import type { AdminService } from "../features/admins/admin.type";
 import { procedure } from "./init";
 
 export const playerProcedure = procedure.use(({ ctx, next }) => {
@@ -8,11 +7,9 @@ export const playerProcedure = procedure.use(({ ctx, next }) => {
   return next({ ctx: { player: ctx.player } });
 });
 
-export const actorProcedure = procedure.input(z.object({ adminId: z.int().positive() }));
-
-export function adminProcedure(admins: AdminService) {
-  return actorProcedure.use(async ({ input, next }) => {
-    if (!(await admins.isAdmin(input.adminId))) throw new TRPCError({ code: "FORBIDDEN" });
+export const botProcedure = procedure
+  .use(({ ctx, next }) => {
+    if (!ctx.isBot) throw new TRPCError({ code: "UNAUTHORIZED" });
     return next();
-  });
-}
+  })
+  .input(z.object({ adminId: z.int().positive() }));

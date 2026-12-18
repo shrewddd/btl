@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import type { AdminRouter } from "@btl/backend/router";
+import type { AppRouter } from "@btl/backend/router";
 import { createTRPCClient, httpLink } from "@trpc/client";
 import type { Transformer } from "grammy";
 import en from "../messages/en.json";
@@ -24,27 +24,29 @@ async function setup(sponsors: Sponsor[] = []) {
     add: mock(async (entry: Sponsor) => entry),
     remove: mock(async (_input: { adminId: number; telegramId: number }) => sponsor),
   };
-  const transport = httpLink<AdminRouter>({
-    url: "http://localhost/admin/trpc",
+  const transport = httpLink<AppRouter>({
+    url: "http://localhost/api/trpc",
     async fetch(url, options) {
       const { pathname, searchParams } = new URL(String(url));
-      const input = JSON.parse(String(options?.body ?? searchParams.get("input")));
+      const raw = options?.body ?? searchParams.get("input");
+      const input = raw == null ? undefined : JSON.parse(String(raw));
       const result = (data: unknown) => Response.json({ result: { data } });
       switch (pathname) {
-        case "/admin/trpc/admins.check":
+        case "/api/trpc/admins.check":
           return result(await api.check(input));
-        case "/admin/trpc/sponsors.list":
+        case "/api/trpc/sponsors.list":
+          expect(input).toBeUndefined();
           return result(await api.list());
-        case "/admin/trpc/sponsors.add":
+        case "/api/trpc/sponsors.add":
           return result(await api.add(input));
-        case "/admin/trpc/sponsors.remove":
+        case "/api/trpc/sponsors.remove":
           return result(await api.remove(input));
         default:
           throw new Error(`Unexpected request to ${pathname}`);
       }
     },
   });
-  const bot = createBot("offline-test", createTRPCClient<AdminRouter>({ links: [transport] }));
+  const bot = createBot("offline-test", createTRPCClient<AppRouter>({ links: [transport] }));
   const responses: { text: string; reply_markup?: { keyboard?: { text: string }[][]; remove_keyboard?: boolean } }[] =
     [];
   const lookups: string[] = [];

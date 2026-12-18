@@ -146,7 +146,7 @@ class AdminConversation {
       return this.reply(m.handle, cancelKeyboard(m));
     }
     if (text !== m.list && text !== m.remove) return this.home();
-    const sponsors = await this.api.sponsors.list.query({ adminId: this.adminId });
+    const sponsors = await this.api.sponsors.list.query();
     if (!sponsors.length) return this.home(m.empty);
     if (text === m.remove) return this.select(sponsors, 0);
     const chunks = sponsorList(m, sponsors);

@@ -5,20 +5,20 @@ import { playerRouter } from "../features/players/player.trpc";
 import { createSponsorRouter } from "../features/sponsors/sponsor.trpc";
 import type { SponsorService } from "../features/sponsors/sponsor.type";
 import { procedure, router } from "./init";
-import { adminProcedure } from "./middleware";
 
-export function createBotRouter(admins: AdminService, sponsors: SponsorService) {
-  return router({
-    admins: createAdminRouter(admins),
-    sponsors: createSponsorRouter(sponsors, adminProcedure(admins)),
-  });
-}
-
-export type AdminRouter = ReturnType<typeof createBotRouter>;
-
-export function createAppRouter({ checkDatabase }: { checkDatabase: () => Promise<void> }) {
+export function createAppRouter({
+  admins,
+  sponsors,
+  checkDatabase,
+}: {
+  admins: AdminService;
+  sponsors: SponsorService;
+  checkDatabase: () => Promise<void>;
+}) {
   return router({
     player: playerRouter,
+    admins: createAdminRouter(admins),
+    sponsors: createSponsorRouter(sponsors),
     status: procedure.query(async () => {
       try {
         await checkDatabase();

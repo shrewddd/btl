@@ -5,4 +5,4 @@ import { createSponsorRepository } from "./features/sponsors/sponsor.repository"
 import { createSponsorService } from "./features/sponsors/sponsor.service";
 
 export const adminService = createAdminService(createAdminRepository(db));
-export const sponsorService = createSponsorService(createSponsorRepository(db));
+export const sponsorService = createSponsorService(createSponsorRepository(db), adminService);

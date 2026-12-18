@@ -1,9 +1,9 @@
 import { router } from "../../trpc/init";
-import { actorProcedure } from "../../trpc/middleware";
+import { botProcedure } from "../../trpc/middleware";
 import type { AdminService } from "./admin.type";
 
 export function createAdminRouter(admins: AdminService) {
   return router({
-    check: actorProcedure.query(({ input }) => admins.isAdmin(input.adminId)),
+    check: botProcedure.query(({ input }) => admins.isAdmin(input.adminId)),
   });
 }

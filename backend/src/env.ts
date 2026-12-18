@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const env = z
   .object({
+    ADMIN_API_SECRET: z.string().trim().optional(),
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     TELEGRAM_BOT_ID: z
       .string()
