@@ -1,10 +1,13 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Clock3, Heart, LogOut, RotateCw, Timer, X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { onTelegramBack } from "@/lib/telegram";
 import { queryClient, trpc } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
+import { trackViewport } from "@/lib/viewport";
 import { m } from "@/paraglide/messages.js";
+import { Chat, type ChatMode } from "./Chat";
 import { playerName, type Snapshot, Table } from "./Table";
 
 export type ExitReason = "expired" | "unauthorized";
@@ -37,6 +40,8 @@ function Outcome({ name, value }: { name: string; value: Result["spinnerOutcome"
 }
 
 export function Game({ initial, onExit }: { initial: Snapshot; onExit: (reason?: ExitReason) => void }) {
+  const [chatMode, setChatMode] = useState<ChatMode>("docked");
+  const chatExpanded = chatMode === "expanded";
   const options = trpc.game.state.queryOptions(undefined, {
     initialData: initial,
     refetchInterval: pollingIntervalMs,
@@ -71,8 +76,9 @@ export function Game({ initial, onExit }: { initial: Snapshot; onExit: (reason?:
   }, [unauthorized, lost, onExit]);
   const { mutate: leaveRoom, isPending: leaving } = leave;
   useEffect(() => {
-    if (!leaving) return onTelegramBack(() => leaveRoom({ playerId }));
-  }, [leaving, leaveRoom, playerId]);
+    // Expanded chat handles Back itself.
+    if (!leaving && !chatExpanded) return onTelegramBack(() => leaveRoom({ playerId }));
+  }, [chatExpanded, leaving, leaveRoom, playerId]);
 
   const spinner = players.find((player) => player.id === turn.spinner);
   const target = turn.phase === "waiting" ? null : players.find((player) => player.id === turn.target);
@@ -80,6 +86,8 @@ export function Game({ initial, onExit }: { initial: Snapshot; onExit: (reason?:
   const myTurn = turn.spinner === playerId;
   const paired = myTurn || target?.id === playerId;
   const seconds = Math.max(0, Math.ceil((turn.deadline - state.serverTime) / 1000));
+  const time = `0:${String(seconds).padStart(2, "0")}`;
+  const canAct = turn.phase === "waiting" ? myTurn : turn.phase === "choosing" && paired && !state.answered;
   const command = { playerId, turnId: turn.turnId };
   const offline = stateQuery.isError || stateQuery.isPaused;
   const disabled = spin.isPending || answer.isPending || leaving || offline;
@@ -153,59 +161,82 @@ export function Game({ initial, onExit }: { initial: Snapshot; onExit: (reason?:
     );
   }
   return (
-    <main className="safe-frame mx-auto flex min-h-[var(--tg-viewport-stable-height,100dvh)] max-w-app flex-col pt-(--safe-top)">
-      <header className="flex items-center justify-between px-5 pt-4">
-        <Button
-          variant="secondary"
-          className="rounded-full px-4"
-          disabled={leaving}
-          onClick={() => leaveRoom({ playerId })}
-        >
-          <LogOut aria-hidden size={16} />
-          {m.leave()}
-        </Button>
-        <span className="text-sm font-medium text-muted-foreground tabular-nums">
-          {m.roundNumber({ number: turn.turnId })}
-        </span>
-      </header>
-      <section className="flex flex-1 flex-col items-center justify-evenly gap-3 px-3 py-2">
-        <div className="flex w-full flex-col items-center gap-1 px-2">
-          <h1
-            aria-live="polite"
-            className="max-w-full truncate text-xl font-semibold tracking-tight min-[360px]:text-2xl"
-          >
-            {heading}
-          </h1>
-          <div className="flex max-w-full items-center gap-1.5 text-sm text-muted-foreground tabular-nums">
-            {turn.phase === "choosing" && paired && (
-              <span className="truncate">{myTurn ? targetName : spinnerName} ·</span>
-            )}
-            <Timer size={16} className="shrink-0" aria-hidden />
-            0:{String(seconds).padStart(2, "0")}
-          </div>
-        </div>
-        <Table state={state} />
-      </section>
-      <footer className="px-5 pb-5">
-        {offline ? (
-          <p role="status" className="mb-2 text-center text-sm">
-            {m.gameConnecting()}
-          </p>
-        ) : (
-          error &&
-          error.data?.code !== "CONFLICT" && (
-            <p role="alert" className="mb-2 text-center text-sm">
-              {m.gameError()}
-            </p>
-          )
+    <main
+      ref={trackViewport}
+      className="game-frame inset-x-0 mx-auto flex w-full max-w-app flex-col overflow-hidden pt-(--safe-top)"
+    >
+      {/* Very short screens scroll the game above the chat. */}
+      <div
+        className={cn(
+          "min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pr-(--safe-right) pl-(--safe-left)",
+          chatExpanded ? "hidden" : "flex",
         )}
-        <div
-          aria-live="polite"
-          className="flex min-h-15 items-center justify-center gap-2 text-center text-sm text-muted-foreground"
-        >
-          {controls}
-        </div>
-      </footer>
+      >
+        <header className="flex items-center justify-between px-5 pt-2">
+          <Button
+            variant="secondary"
+            className="min-h-11 rounded-full px-4"
+            disabled={leaving}
+            onClick={() => leaveRoom({ playerId })}
+          >
+            <LogOut aria-hidden size={16} />
+            {m.leave()}
+          </Button>
+          <span className="text-sm font-medium text-muted-foreground tabular-nums">
+            {m.roundNumber({ number: turn.turnId })}
+          </span>
+        </header>
+        <section className="flex flex-1 flex-col px-3 pt-2">
+          <div className="flex flex-col items-center px-2">
+            <h1
+              aria-live="polite"
+              className="max-w-full truncate text-xl font-semibold tracking-tight min-[360px]:text-2xl"
+            >
+              {heading}
+            </h1>
+            <div className="flex max-w-full items-center gap-1.5 text-sm text-muted-foreground tabular-nums">
+              {turn.phase === "choosing" && paired && (
+                <span className="truncate">{myTurn ? targetName : spinnerName} ·</span>
+              )}
+              <Timer size={16} className="shrink-0" aria-hidden />
+              {time}
+            </div>
+          </div>
+          {/* The bottom padding leaves room for the lowest player's name. */}
+          <div className="game-table-area grid min-h-48 flex-1 place-items-center pt-1 pb-5">
+            <Table state={state} />
+          </div>
+        </section>
+        <footer className="px-5 pb-2">
+          {offline ? (
+            <p role="status" className="mb-2 text-center text-sm">
+              {m.gameConnecting()}
+            </p>
+          ) : (
+            error &&
+            error.data?.code !== "CONFLICT" && (
+              <p role="alert" className="mb-2 text-center text-sm">
+                {m.gameError()}
+              </p>
+            )
+          )}
+          <div
+            aria-live="polite"
+            className="flex min-h-15 items-center justify-center gap-2 text-center text-sm text-muted-foreground"
+          >
+            {controls}
+          </div>
+        </footer>
+      </div>
+      <Chat
+        state={state}
+        heading={heading}
+        time={time}
+        canAct={canAct}
+        offline={offline}
+        mode={chatMode}
+        onModeChange={setChatMode}
+      />
     </main>
   );
 }

@@ -6,7 +6,7 @@ import { telegramAuthHeaders } from "./telegram";
 
 export const queryClient = new QueryClient();
 
-const client = createTRPCClient({
+export const trpcClient = createTRPCClient({
   router: routerType<AppRouter>(),
   links: [
     httpBatchLink({
@@ -16,4 +16,4 @@ const client = createTRPCClient({
   ],
 });
 
-export const trpc = createTRPCOptionsProxy({ client, queryClient });
+export const trpc = createTRPCOptionsProxy({ client: trpcClient, queryClient });

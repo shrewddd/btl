@@ -96,7 +96,7 @@ export function Table({ state }: { state: Snapshot }) {
   const compact = players.length > 7;
 
   return (
-    <div className="game-table relative my-3 grid aspect-square place-items-center">
+    <div className="game-table relative grid aspect-square place-items-center">
       <div className="hairline absolute inset-[11%] rounded-full bg-card shadow-table" />
       <svg viewBox="0 0 200 200" className="absolute size-[68%] text-border" aria-hidden="true">
         <circle cx="100" cy="100" r="96" fill="none" stroke="currentColor" />
@@ -122,14 +122,14 @@ export function Table({ state }: { state: Snapshot }) {
             key={player.id}
             className={cn(
               "absolute flex -translate-x-1/2 -translate-y-1/2 justify-center",
-              compact ? "w-[19%]" : "w-[23%]",
+              compact ? "w-[19%]" : "w-[30%]",
             )}
             style={{ left: `${50 + 39 * Math.sin(radians)}%`, top: `${50 - 39 * Math.cos(radians)}%` }}
           >
             <div
               className={cn(
                 "rounded-full bg-background ring-offset-2 ring-offset-background",
-                compact ? "size-9" : "size-12",
+                compact ? "size-[clamp(1.75rem,13cqw,2.25rem)]" : "size-[clamp(2rem,19cqw,3rem)]",
                 isSpinner && "ring-2 ring-foreground",
                 isTarget && "ring-2 ring-positive",
               )}

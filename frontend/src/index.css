@@ -22,6 +22,7 @@
       var(--tg-safe-area-inset-right, env(safe-area-inset-right, 0px)) +
       var(--tg-content-safe-area-inset-right, 0px)
     );
+    --keyboard-inset: 0px;
   }
 
   body {
@@ -49,17 +50,29 @@
 
 @utility safe-frame {
   padding-inline: var(--safe-left) var(--safe-right);
-  padding-bottom: var(--safe-bottom);
+  padding-bottom: max(0px, var(--safe-bottom) - var(--keyboard-inset));
 }
 
 @utility hairline {
   border-width: var(--stroke);
 }
 
+@utility game-frame {
+  position: fixed;
+  top: var(--viewport-top, 0px);
+  height: min(var(--tg-viewport-stable-height, 100dvh), var(--viewport-height, 100dvh));
+}
+
+/* The table fills whatever the header, prompt, actions and chat leave free. */
+@utility game-table-area {
+  container-type: size;
+}
+
 @utility game-table {
-  /* Reserve the header, prompt and actions before sizing the circle. */
-  width: min(
-    100%,
-    max(16rem, calc(var(--tg-viewport-stable-height, 100svh) - var(--safe-top) - var(--safe-bottom) - 16rem))
-  );
+  container-type: inline-size;
+  width: min(100cqw, 100cqh);
+}
+
+@utility chat-dock {
+  height: calc(clamp(9rem, 27%, 15rem) + var(--safe-bottom));
 }

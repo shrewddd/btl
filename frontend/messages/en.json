@@ -41,5 +41,18 @@
   "timeout": "Timed out",
   "match": "It’s a match!",
   "noMatch": "No match",
-  "waitingForSpin": "Waiting for a spin…"
+  "waitingForSpin": "Waiting for a spin…",
+  "chat": "Chat",
+  "hideChat": "Hide chat",
+  "roomChat": "Room chat",
+  "unreadMessages": "New messages",
+  "backToGame": "Back to the game",
+  "chatLoading": "Loading messages…",
+  "chatEmpty": "No messages yet. Say hi!",
+  "chatError": "Couldn’t load messages.",
+  "messagePlaceholder": "Message",
+  "sendMessage": "Send",
+  "sendError": "Send unconfirmed. Check the chat before trying again.",
+  "sendTooFast": "You’re sending too fast. Wait a second and try again.",
+  "messageTooLong": "Shorten your message to {limit} characters or fewer."
 }
