@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
+import { messageCooldownMs, messageHistoryLimit, messageMaxLength } from "./chat.config";
 import { createGameService } from "./game.service";
+import type { Turn } from "./game.type";
 import {
   botChoiceDelayMs,
   botSpinDelayMs,
@@ -248,4 +250,207 @@ test("a private bot choice survives a human timeout and clears next round", () =
   });
   time = nextTurnAt;
   expect(game.state(alice.telegramId)?.turn).not.toHaveProperty("result");
+});
+
+test("chat shares public messages in order with their sender's profile and server time", () => {
+  let time = 100;
+  const game = createGameService({ now: () => time });
+  const a = game.join(alice);
+  const b = game.join(bob);
+  expect(a.latestMessageId).toBe(0);
+  expect(game.messages(alice.telegramId, a.playerId)).toEqual([]);
+
+  const first = { id: 1, playerId: a.playerId, profile: alice.profile, text: "Hello", sentAt: 100 };
+  expect(game.sendMessage(alice.telegramId, a.playerId, "  Hello\n")).toStrictEqual(first);
+  time = 200;
+  const second = { id: 2, playerId: b.playerId, profile: bob.profile, text: "<b>Hi</b>", sentAt: 200 };
+  expect(game.sendMessage(bob.telegramId, b.playerId, "<b>Hi</b>")).toStrictEqual(second);
+
+  const history = game.messages(bob.telegramId, b.playerId);
+  expect(history).toStrictEqual([first, second]);
+  expect(JSON.stringify(history)).not.toMatch(/123456789|private_handle|telegramId|username|lastSeen/);
+  expect(game.messages(alice.telegramId, a.playerId, 1)).toStrictEqual([second]);
+  expect(game.messages(alice.telegramId, a.playerId, 2)).toEqual([]);
+
+  const state = game.state(alice.telegramId);
+  expect(state?.latestMessageId).toBe(2);
+  expect(JSON.stringify(state)).not.toContain("Hello");
+});
+
+test("changing returned messages does not affect the room", () => {
+  const game = createGameService({ now: () => 0 });
+  const { playerId } = game.join(alice);
+  const sent = game.sendMessage(alice.telegramId, playerId, "Original");
+  const history = game.messages(alice.telegramId, playerId);
+  if (typeof sent === "string" || typeof history === "string") throw new Error("Expected messages");
+  const expected = structuredClone(sent);
+
+  sent.text = "Changed";
+  sent.profile.displayName = "Changed";
+  for (const message of history) message.profile.displayName = "Changed";
+  history.length = 0;
+  expect(game.messages(alice.telegramId, playerId)).toStrictEqual([expected]);
+});
+
+test("chat and message IDs are separate for each room", () => {
+  const game = createGameService({ capacity: 2, now: () => 0 });
+  const a = game.join(alice);
+  game.join(bob);
+  const c = game.join(carol);
+  expect(c.roomId).not.toBe(a.roomId);
+
+  expect(game.sendMessage(alice.telegramId, a.playerId, "Room one")).toMatchObject({ id: 1 });
+  expect(game.state(carol.telegramId)?.latestMessageId).toBe(0);
+  expect(game.sendMessage(carol.telegramId, c.playerId, "Room two")).toMatchObject({ id: 1 });
+  expect(game.messages(carol.telegramId, c.playerId)).toMatchObject([{ text: "Room two" }]);
+  expect(game.messages(carol.telegramId, a.playerId)).toBe("missing");
+  expect(game.sendMessage(carol.telegramId, a.playerId, "Wrong player")).toBe("missing");
+});
+
+test("newcomers receive only the latest messages, including those from players who left", () => {
+  let time = 0;
+  const game = createGameService({ capacity: 3, now: () => time, randomIndex: () => 0 });
+  const a = game.join(alice);
+  game.join(bob);
+  const total = messageHistoryLimit + 2;
+  for (let id = 1; id <= total; id++) {
+    time += messageCooldownMs;
+    expect(game.sendMessage(alice.telegramId, a.playerId, `Message ${id}`)).toMatchObject({ id });
+  }
+  game.leave(alice.telegramId, a.playerId);
+
+  const c = game.join(carol);
+  expect(c).toMatchObject({ roomId: a.roomId, latestMessageId: total });
+  const history = game.messages(carol.telegramId, c.playerId);
+  if (history === "missing") throw new Error("Expected messages");
+  expect(history.map(({ id }) => id)).toEqual(Array.from({ length: messageHistoryLimit }, (_, index) => index + 3));
+  expect(history[0]).toMatchObject({ playerId: a.playerId, profile: alice.profile });
+});
+
+test("chat rejects old sessions and starts empty after the room closes", () => {
+  let time = 0;
+  const game = createGameService({ now: () => time });
+  const old = game.join(alice);
+  game.sendMessage(alice.telegramId, old.playerId, "Before");
+  game.leave(alice.telegramId, old.playerId);
+  expect(game.messages(alice.telegramId, old.playerId)).toBe("missing");
+  expect(game.sendMessage(alice.telegramId, old.playerId, "Gone")).toBe("missing");
+
+  const fresh = game.join(alice);
+  expect(fresh.latestMessageId).toBe(0);
+  expect(game.messages(alice.telegramId, old.playerId)).toBe("missing");
+  expect(game.sendMessage(alice.telegramId, old.playerId, "Stale")).toBe("missing");
+  expect(game.messages(alice.telegramId, fresh.playerId)).toEqual([]);
+  time = messageCooldownMs;
+  expect(game.sendMessage(alice.telegramId, fresh.playerId, "After")).toMatchObject({ id: 1 });
+});
+
+test("rejoining the same room cannot bypass the send cooldown", () => {
+  const game = createGameService({ now: () => 0, randomIndex: () => 0 });
+  game.join(bob);
+  const a = game.join(alice);
+  game.sendMessage(alice.telegramId, a.playerId, "First");
+  game.leave(alice.telegramId, a.playerId);
+  const fresh = game.join(alice);
+  expect(fresh.roomId).toBe(a.roomId);
+  expect(game.sendMessage(alice.telegramId, fresh.playerId, "Again")).toBe("rateLimited");
+});
+
+test("a player who leaves mid-turn loses chat access while still visible", () => {
+  const game = createGameService({ now: () => 0, randomIndex: () => 0 });
+  const a = game.join(alice);
+  game.join(bob);
+  game.spin(alice.telegramId, a.playerId, 1);
+  game.leave(alice.telegramId, a.playerId);
+  expect(game.state(bob.telegramId)?.players[0]?.id).toBe(a.playerId);
+  expect(game.messages(alice.telegramId, a.playerId)).toBe("missing");
+  expect(game.sendMessage(alice.telegramId, a.playerId, "Still here")).toBe("missing");
+});
+
+test("message limits count emoji once and rejected text does not start the cooldown", () => {
+  const game = createGameService({ now: () => 0 });
+  const { playerId } = game.join(alice);
+  const longest = "😀".repeat(messageMaxLength);
+  for (const text of ["", " \n\t ", "\u200b", "\u0000", `${longest}😀`, "a".repeat(messageMaxLength + 1)]) {
+    expect(game.sendMessage(alice.telegramId, playerId, text)).toBe("invalid");
+  }
+  expect(game.sendMessage(alice.telegramId, playerId, ` ${longest} `)).toMatchObject({ id: 1, text: longest });
+});
+
+test("each player has their own cooldown and rejected sends do not extend it", () => {
+  let time = 0;
+  const game = createGameService({ now: () => time });
+  const a = game.join(alice);
+  const b = game.join(bob);
+  expect(game.sendMessage(alice.telegramId, a.playerId, "One")).toMatchObject({ id: 1 });
+  time = messageCooldownMs - 1;
+  expect(game.sendMessage(alice.telegramId, a.playerId, "Too soon")).toBe("rateLimited");
+  expect(game.sendMessage(bob.telegramId, b.playerId, "Two")).toMatchObject({ id: 2 });
+  time = messageCooldownMs;
+  expect(game.sendMessage(alice.telegramId, a.playerId, "Three")).toMatchObject({ id: 3 });
+});
+
+test("successful chat reads and sends keep a player active", () => {
+  let time = 0;
+  const game = createGameService({ now: () => time });
+  const { playerId } = game.join(alice);
+  time = inactivityMs - 1;
+  expect(game.messages(alice.telegramId, playerId)).toEqual([]);
+  time += inactivityMs - 1;
+  expect(game.sendMessage(alice.telegramId, playerId, "Here")).toMatchObject({ id: 1 });
+  time += inactivityMs - 1;
+  expect(game.messages(alice.telegramId, playerId)).toHaveLength(1);
+  time += inactivityMs;
+  expect(game.messages(alice.telegramId, playerId)).toBe("missing");
+  expect(game.sendMessage(alice.telegramId, playerId, "Too late")).toBe("missing");
+});
+
+test("rejected chat requests do not keep a player active", () => {
+  let time = 0;
+  const game = createGameService({ now: () => time });
+  const { playerId } = game.join(alice);
+  game.sendMessage(alice.telegramId, playerId, "Hello");
+  time = messageCooldownMs - 1;
+  expect(game.sendMessage(alice.telegramId, playerId, "Again")).toBe("rateLimited");
+  time = inactivityMs - 1;
+  expect(game.sendMessage(alice.telegramId, playerId, " ")).toBe("invalid");
+  expect(game.messages(alice.telegramId, "stale")).toBe("missing");
+  expect(game.sendMessage(alice.telegramId, "stale", "Hello")).toBe("missing");
+  time = inactivityMs;
+  expect(game.state(alice.telegramId)).toBeNull();
+});
+
+test("everyone can chat in every phase without changing the turn or pending answers", () => {
+  let time = 0;
+  const game = createGameService({ capacity: 3, now: () => time, randomIndex: () => 0 });
+  const a = game.join(alice);
+  const members = [
+    [alice, a],
+    [bob, game.join(bob)],
+    [carol, game.join(carol)],
+  ] as const;
+
+  function chatDuring(phase: Turn["phase"]) {
+    const before = members.map(([user]) => game.state(user.telegramId));
+    expect(before[0]?.turn.phase).toBe(phase);
+    for (const [user, { playerId }] of members) {
+      expect(game.sendMessage(user.telegramId, playerId, phase)).toMatchObject({ text: phase });
+      expect(game.messages(user.telegramId, playerId)).not.toBe("missing");
+    }
+    for (const [index, [user]] of members.entries()) {
+      const after = game.state(user.telegramId);
+      expect(after?.turn).toEqual(before[index]?.turn);
+      expect(after?.answered).toBe(before[index]?.answered);
+    }
+  }
+
+  chatDuring("waiting");
+  time = messageCooldownMs;
+  game.spin(alice.telegramId, a.playerId, 1);
+  chatDuring("spinning");
+  time += spinDurationMs;
+  game.answer(alice.telegramId, a.playerId, 1, "accept");
+  chatDuring("choosing");
+  time += choiceTimeoutMs;
+  chatDuring("reveal");
 });

@@ -21,7 +21,7 @@ function setup(...draws: number[]) {
     },
   });
   const players = playerIds.map(human);
-  const room: Room = { id: "room", players, turn: rules.firstTurn(players), pendingChoices: {} };
+  const room: Room = { id: "room", players, turn: rules.firstTurn(players), pendingChoices: {}, messages: [] };
   return {
     room,
     rules,

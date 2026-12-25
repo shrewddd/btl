@@ -24,6 +24,8 @@ test("a guest cannot play", async () => {
   await expect(guest.state()).rejects.toMatchObject(unauthorized);
   await expect(guest.spin({ playerId, turnId: 1 })).rejects.toMatchObject(unauthorized);
   await expect(guest.answer({ playerId, turnId: 1, choice: "accept" })).rejects.toMatchObject(unauthorized);
+  await expect(guest.messages({ playerId })).rejects.toMatchObject(unauthorized);
+  await expect(guest.sendMessage({ playerId, text: "Hi" })).rejects.toMatchObject(unauthorized);
   await expect(guest.leave({ playerId })).rejects.toMatchObject(unauthorized);
 });
 
@@ -123,4 +125,76 @@ test("only the pair can submit one private choice each, then everyone sees the s
   expect(result.turn.phase).toBe("reveal");
   expect(result.turn).toHaveProperty("result", { spinnerOutcome: "accept", targetOutcome: "reject" });
   expect((await spectator.state())?.turn).toEqual(result.turn);
+});
+
+test("Alice and Bob exchange messages and read only what is new", async () => {
+  const { alice, bob } = setup();
+  const { playerId: aliceId, latestMessageId } = await alice.join();
+  const { playerId: bobId } = await bob.join();
+  expect(latestMessageId).toBe(0);
+  expect(await bob.messages({ playerId: bobId })).toEqual([]);
+
+  const first = await alice.sendMessage({ playerId: aliceId, text: "  Hi Bob  " });
+  expect(first).toStrictEqual({
+    id: 1,
+    playerId: aliceId,
+    profile: { displayName: "Alice" },
+    text: "Hi Bob",
+    sentAt: 0,
+  });
+  const second = await bob.sendMessage({ playerId: bobId, text: "Hi Alice" });
+  expect(second).toMatchObject({ id: 2, playerId: bobId, profile: { displayName: "Bob" } });
+
+  expect(await bob.messages({ playerId: bobId })).toEqual([first, second]);
+  expect(await alice.messages({ playerId: aliceId, after: 0 })).toEqual([first, second]);
+  expect(await alice.messages({ playerId: aliceId, after: first.id })).toEqual([second]);
+  expect(await alice.messages({ playerId: aliceId, after: second.id })).toEqual([]);
+  expect((await alice.state())?.latestMessageId).toBe(second.id);
+});
+
+test("the client cannot read or send messages as someone else", async () => {
+  const { alice, bob } = setup();
+  const { playerId: aliceId, roomId } = await alice.join();
+  const { playerId: bobId } = await bob.join();
+  const missing = { code: "NOT_FOUND" };
+  await expect(bob.messages({ playerId: aliceId })).rejects.toMatchObject(missing);
+  await expect(bob.sendMessage({ playerId: aliceId, text: "Hi" })).rejects.toMatchObject(missing);
+
+  for (const forged of [{ roomId }, { telegramId: 1 }, { profile: { displayName: "Alice" } }]) {
+    const read = { playerId: bobId, ...forged };
+    const send = { ...read, text: "Hi" };
+    await expect(bob.messages(read)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(bob.sendMessage(send)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  }
+  expect(await alice.messages({ playerId: aliceId })).toEqual([]);
+});
+
+test("invalid message input is rejected and a full-length emoji message is accepted", async () => {
+  const { alice } = setup();
+  const { playerId } = await alice.join();
+  const badRequest = { code: "BAD_REQUEST" };
+
+  for (const after of [-1, 0.5]) {
+    await expect(alice.messages({ playerId, after })).rejects.toMatchObject(badRequest);
+  }
+  for (const text of ["", " \n ", "😀".repeat(241)]) {
+    await expect(alice.sendMessage({ playerId, text })).rejects.toMatchObject(badRequest);
+  }
+  await expect(alice.messages({ playerId: "alice" })).rejects.toMatchObject(badRequest);
+  await expect(alice.sendMessage({ playerId: "alice", text: "Hi" })).rejects.toMatchObject(badRequest);
+
+  const text = "😀".repeat(240);
+  expect(await alice.sendMessage({ playerId, text })).toMatchObject({ id: 1, text });
+});
+
+test("sending too quickly returns TOO_MANY_REQUESTS until a second has passed", async () => {
+  let time = 0;
+  const { alice } = setup(defaultRoomCapacity, () => time);
+  const { playerId } = await alice.join();
+  await alice.sendMessage({ playerId, text: "One" });
+
+  time = 999;
+  await expect(alice.sendMessage({ playerId, text: "Two" })).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+  time = 1000;
+  expect(await alice.sendMessage({ playerId, text: "Two" })).toMatchObject({ id: 2, sentAt: 1000 });
 });

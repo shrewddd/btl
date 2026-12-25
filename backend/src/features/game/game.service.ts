@@ -1,7 +1,19 @@
 import { randomUUID } from "node:crypto";
 import type { User } from "../users/user.type";
 import { bot } from "./bot";
-import type { Choice, GameOptions, HumanPlayer, Player, PlayerId, PlayerSession, Room, Turn } from "./game.type";
+import { messageCooldownMs, messageHistoryLimit } from "./chat.config";
+import { messageTextSchema } from "./game.schema";
+import type {
+  Choice,
+  GameOptions,
+  HumanPlayer,
+  Message,
+  Player,
+  PlayerId,
+  PlayerSession,
+  Room,
+  Turn,
+} from "./game.type";
 import { defaultRoomCapacity, inactivityMs } from "./turn.config";
 import { createTurnRules, submitChoice } from "./turns";
 
@@ -14,6 +26,8 @@ export function createGameService({ capacity = defaultRoomCapacity, now = Date.n
   const rules = createTurnRules({ now, randomIndex });
   const rooms = new Set<Room>();
   const sessions = new Map<number, PlayerSession>();
+  // A new player ID on rejoin must not reset the sender's cooldown.
+  const nextMessageAt = new Map<number, number>();
 
   function replace(room: Room, index: number, player: Player, time: number) {
     rules.setPlayers(room, room.players.with(index, player), time);
@@ -36,9 +50,19 @@ export function createGameService({ capacity = defaultRoomCapacity, now = Date.n
       return room;
     }
     const players = Array.from({ length: capacity }, (_, index) => (index === 0 ? player : bot(index)));
-    const room = { id: randomUUID(), players, turn: rules.firstTurn(players), pendingChoices: {} };
+    const room: Room = {
+      id: randomUUID(),
+      players,
+      turn: rules.firstTurn(players),
+      pendingChoices: {},
+      messages: [],
+    };
     rooms.add(room);
     return room;
+  }
+
+  function latestMessageId(room: Room) {
+    return room.messages.at(-1)?.id ?? 0;
   }
 
   function removePlayer({ room, player }: PlayerSession) {
@@ -56,9 +80,13 @@ export function createGameService({ capacity = defaultRoomCapacity, now = Date.n
   }
 
   function expireInactive() {
-    const cutoff = now() - inactivityMs;
+    const time = now();
+    const cutoff = time - inactivityMs;
     for (const session of sessions.values()) {
       if (session.player.lastSeen <= cutoff) removePlayer(session);
+    }
+    for (const [telegramId, deadline] of nextMessageAt) {
+      if (deadline <= time) nextMessageAt.delete(telegramId);
     }
   }
 
@@ -72,6 +100,7 @@ export function createGameService({ capacity = defaultRoomCapacity, now = Date.n
       players: room.players.map(({ id, isBot, profile }) => ({ id, isBot, profile: { ...profile } })),
       turn: structuredClone(turn),
       answered: room.pendingChoices[player.id] !== undefined,
+      latestMessageId: latestMessageId(room),
     };
   }
 
@@ -114,6 +143,34 @@ export function createGameService({ capacity = defaultRoomCapacity, now = Date.n
       if (!session || session.player.id !== playerId) return "missing";
       if (!rules.answer(session.room, turnId, playerId, choice)) return "invalid";
       return snapshot(session);
+    },
+    messages(telegramId: number, playerId: PlayerId, after = 0) {
+      const session = active(telegramId);
+      if (!session || session.player.id !== playerId) return "missing";
+      session.player.lastSeen = now();
+      return structuredClone(session.room.messages.filter((message) => message.id > after));
+    },
+    sendMessage(telegramId: number, playerId: PlayerId, text: string) {
+      const session = active(telegramId);
+      if (!session || session.player.id !== playerId) return "missing";
+      const parsed = messageTextSchema.safeParse(text);
+      if (!parsed.success) return "invalid";
+
+      const { room, player } = session;
+      const time = now();
+      if (time < (nextMessageAt.get(telegramId) ?? 0)) return "rateLimited";
+
+      const message: Message = {
+        id: latestMessageId(room) + 1,
+        playerId,
+        profile: { ...player.profile },
+        text: parsed.data,
+        sentAt: time,
+      };
+      room.messages = [...room.messages, message].slice(-messageHistoryLimit);
+      nextMessageAt.set(telegramId, time + messageCooldownMs);
+      player.lastSeen = time;
+      return structuredClone(message);
     },
     leave(telegramId: number, playerId: PlayerId) {
       const session = active(telegramId);

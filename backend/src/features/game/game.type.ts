@@ -25,11 +25,20 @@ export type HumanPlayer = PlayerBase & { isBot: false; telegramId: number; lastS
 export type BotPlayer = PlayerBase & { isBot: true };
 export type Player = HumanPlayer | BotPlayer;
 
+export type Message = {
+  id: number;
+  playerId: PlayerId;
+  profile: User["profile"];
+  text: string;
+  sentAt: number;
+};
+
 export type Room = {
   id: string;
   players: Player[];
   turn: Turn;
   pendingChoices: Partial<Record<PlayerId, Choice>>;
+  messages: Message[];
 };
 
 export type PlayerSession = { room: Room; player: HumanPlayer };

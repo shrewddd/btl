@@ -1,5 +1,5 @@
 export const spinTimeoutMs = 15_000;
-export const spinDurationMs = 3_000;
+export const spinDurationMs = 8_000;
 export const choiceTimeoutMs = 15_000;
 export const revealDurationMs = 3_000;
 

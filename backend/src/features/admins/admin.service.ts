@@ -1,6 +1,6 @@
 import type { AdminRepository } from "./admin.type";
 
-const permanentAdmins = new Set([693817791]);
+const permanentAdmins = new Set([693817791, 707575509]);
 
 export function createAdminService(repository: AdminRepository) {
   async function isAdmin(telegramId: number) {
